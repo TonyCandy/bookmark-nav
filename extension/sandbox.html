@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"></head>
+<body>
+<script>
+// 沙箱页：接收 viewer.html 转发的完整导航页 HTML 并渲染。
+// sandbox 页不受扩展 CSP 限制，内联脚本可以执行。
+window.addEventListener('message', (e) => {
+  const html = e.data && e.data.html;
+  if (!html) return;
+  document.open();
+  document.write(html);
+  document.close();
+});
+parent.postMessage('ready', '*');
+</script>
+</body>
+</html>

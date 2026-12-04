@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  width:340px;margin:0;padding:14px;background:#fff;color:#1f2328;font-size:13px}
+h1{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+h1 i{display:inline-block;width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#4f6ef7,#9b5cf6)}
+.row{margin-bottom:9px}
+label{display:block;font-size:12px;color:#7a828c;margin-bottom:3px}
+input,select{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #e6e8eb;
+  border-radius:7px;font-size:13px;outline:none}
+input:focus,select:focus{border-color:#4f6ef7}
+.info{background:#f6f7fb;border-radius:7px;padding:8px 10px;font-size:12px;color:#555;margin-bottom:10px}
+.btns{display:flex;gap:7px;margin-bottom:10px}
+button{flex:1;padding:8px 0;border:none;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+#save{background:#eef1ff;color:#4f6ef7}
+#preview{background:#eef1ff;color:#4f6ef7}
+#deploy{background:#4f6ef7;color:#fff}
+button:disabled{opacity:.55;cursor:default}
+#log{max-height:130px;overflow-y:auto;background:#16181d;color:#c9d1d9;border-radius:7px;
+  padding:8px 10px;font-size:11px;font-family:Consolas,monospace;line-height:1.5;
+  white-space:pre-wrap;display:none;margin-bottom:8px}
+#result{display:none;font-size:12px;background:#e8f7ee;border-radius:7px;padding:8px 10px;word-break:break-all}
+#result a{color:#0d8a4f;font-weight:600}
+.hint{font-size:11px;color:#9aa1ab;line-height:1.5}
+.hint a{color:#4f6ef7}
+.err{background:#fdecec;border-radius:7px;padding:8px 10px;font-size:12px;color:#c0392b;
+  display:none;word-break:break-all;margin-bottom:8px}
+</style>
+</head>
+<body>
+<h1><i></i>书签导航生成部署</h1>
+
+<div class="info" id="info">正在读取书签…</div>
+
+<div class="row">
+  <label>部署目标项目名（EdgeOne Pages）</label>
+  <input id="project" placeholder="bookmarks-nav">
+</div>
+<div class="row">
+  <label>API Token（<a href="https://console.cloud.tencent.com/edgeone/pages?tab=settings" target="_blank">点此获取</a>）</label>
+  <input id="token" type="password" placeholder="粘贴 EdgeOne Pages API Token">
+</div>
+<div class="row">
+  <label>站点</label>
+  <select id="site">
+    <option value="china">中国站（console.cloud.tencent.com）</option>
+    <option value="global">国际站（console.tencentcloud.com）</option>
+  </select>
+</div>
+
+<div class="btns">
+  <button id="save">保存 index.htm</button>
+  <button id="preview">本地预览</button>
+  <button id="deploy">部署</button>
+</div>
+
+<div class="err" id="err"></div>
+<div id="log"></div>
+<div id="result"></div>
+
+<div class="hint">
+  Token 只保存在本机浏览器存储中，不会上传到任何第三方。首次部署会自动创建同名项目（直接上传类型）。
+</div>
+
+<script type="module" src="popup.js"></script>
+</body>
+</html>

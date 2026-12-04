@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "书签导航生成部署",
+  "version": "1.0.0",
+  "description": "读取浏览器书签生成轻量导航页（二级目录直达），一键部署到 EdgeOne Pages",
+  "permissions": ["bookmarks", "storage", "unlimitedStorage", "downloads"],
+  "host_permissions": [
+    "https://pages-api.cloud.tencent.com/*",
+    "https://pages-api.edgeone.ai/*",
+    "https://*.myqcloud.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "书签导航",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; default-src 'self' https: data:; style-src 'self' 'unsafe-inline'"
+  },
+  "sandbox": {
+    "pages": ["sandbox.html"]
+  }
+}
