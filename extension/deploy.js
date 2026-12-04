@@ -202,22 +202,19 @@ async function deployToEdgeOne({ token, projectName, site, html, log }) {
 
   const after = await describeProjects([{ Name: 'ProjectId', Values: [projectId] }]);
   const proj = after.Projects?.[0] || project;
-  const domain = proj.PresetDomain || '';
+  const domain = (proj.PresetDomain || (deployment.PreviewUrl || '').replace(/^https?:\/\//, '')).trim();
   let url = domain ? `https://${domain}` : '';
-  // 兜底：拿不到默认域名时，用官方加密鉴权方式生成可访问地址
-  if (!url) {
-    const previewUrl = (deployment.PreviewUrl || '').replace(/^https?:\/\//, '');
-    const dom = previewUrl || domain;
-    if (dom) {
-      try {
-        const enc = await apiCall('DescribePagesEncipherToken', { Text: dom });
-        const { Token, Timestamp } = enc?.Data?.Response || {};
-        if (Token && Timestamp) url = `https://${dom}?eo_token=${Token}&eo_time=${Timestamp}`;
-      } catch (e) { /* 忽略，走原始地址 */ }
-    }
+  // 中国站未备案的默认域名（*.edgeone.cool）裸访问会 401，需带 eo_token 鉴权参数
+  let authUrl = url;
+  if (domain) {
+    try {
+      const enc = await apiCall('DescribePagesEncipherToken', { Text: domain });
+      const { Token, Timestamp } = enc?.Data?.Response || {};
+      if (Token && Timestamp) authUrl = `https://${domain}?eo_token=${Token}&eo_time=${Timestamp}`;
+    } catch (e) { /* 拿不到鉴权参数就用原始地址 */ }
   }
-  log(`部署成功 ✓ ${url}`);
-  return { url, projectId, projectName: proj.Name || projectName };
+  log(`部署成功 ✓ ${authUrl}`);
+  return { url: authUrl, domainUrl: url, gated: authUrl !== url, projectId, projectName: proj.Name || projectName };
 }
 
 export { deployToEdgeOne };

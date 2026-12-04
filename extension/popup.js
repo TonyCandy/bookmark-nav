@@ -107,10 +107,15 @@ $('deploy').addEventListener('click', async () => {
   $('log').textContent = '';
   try {
     if (!HTML) await generate();
-    const { url } = await deployToEdgeOne({ token, projectName: project, site, html: HTML, log });
+    const { url, domainUrl, gated } = await deployToEdgeOne({ token, projectName: project, site, html: HTML, log });
     chrome.storage.local.set({ lastUrl: url, token, project, site });
     $('result').style.display = 'block';
-    $('result').innerHTML = `部署成功：<a href="${url}" target="_blank">${url}</a>`;
+    let htmlOut = `部署成功：<a href="${url}" target="_blank">${url}</a>`;
+    if (gated) {
+      htmlOut += `<br>↑ 立即可用的带鉴权地址（有效期有限）。裸域名 <a href="${domainUrl}" target="_blank">${domainUrl}</a>`
+        + ` 因未备案会 401，长期裸域名访问需绑定已备案域名或改用国际站。`;
+    }
+    $('result').innerHTML = htmlOut;
   } catch (e) {
     log('部署失败 ✗');
     showErr(e.message);
