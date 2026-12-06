@@ -38,12 +38,26 @@ button:disabled{opacity:.55;cursor:default}
 <div class="row">
   <label>部署目标</label>
   <select id="target">
-    <option value="edgeone">EdgeOne Pages（国内节点快，默认域名需鉴权）</option>
-    <option value="github">GitHub Pages（链接固定，国内访问不稳）</option>
+    <option value="github">GitHub Pages（链接固定）</option>
+    <option value="edgeone">EdgeOne Pages（国内节点快）</option>
+    <option value="vercel">Vercel（一次 POST，国内被墙）</option>
+    <option value="netlify">Netlify（免备案，国内一般）</option>
+    <option value="cloudflare">Cloudflare Pages（pages.dev）</option>
   </select>
 </div>
 
-<div id="edgeone-fields">
+<div id="github-fields" style="display:none">
+  <div class="row">
+    <label>仓库名（用户名/仓库，页面发布到 docs 目录）</label>
+    <input id="ghrepo" placeholder="你的用户名/bookmark-nav">
+  </div>
+  <div class="row">
+    <label>GitHub Token（<a href="https://github.com/settings/personal-access-tokens/new" target="_blank">点此创建</a>）</label>
+    <input id="ghtoken" type="password" placeholder="粘贴 GitHub Personal Access Token">
+  </div>
+</div>
+
+<div id="edgeone-fields" style="display:none">
   <div class="row">
     <label>部署目标项目名（EdgeOne Pages）</label>
     <input id="project" placeholder="bookmarks-nav">
@@ -61,14 +75,36 @@ button:disabled{opacity:.55;cursor:default}
   </div>
 </div>
 
-<div id="github-fields" style="display:none">
+<div id="vercel-fields" style="display:none">
   <div class="row">
-    <label>仓库名（用户名/仓库，页面会发布到该仓库的 gh-pages 分支）</label>
-    <input id="ghrepo" placeholder="你的用户名/bookmark-nav">
+    <label>项目名（部署后地址 项目名.vercel.app）</label>
+    <input id="vproject" placeholder="bookmark-nav">
   </div>
   <div class="row">
-    <label>GitHub Token（<a href="https://github.com/settings/personal-access-tokens/new" target="_blank">点此创建</a>）</label>
-    <input id="ghtoken" type="password" placeholder="粘贴 GitHub Personal Access Token">
+    <label>Vercel Token（<a href="https://vercel.com/account/settings/tokens" target="_blank">点此创建</a>）</label>
+    <input id="vtoken" type="password" placeholder="粘贴 Vercel Token">
+  </div>
+</div>
+
+<div id="netlify-fields" style="display:none">
+  <div class="row">
+    <label>站点名（部署后地址 站点名.netlify.app）</label>
+    <input id="nproject" placeholder="bookmark-nav">
+  </div>
+  <div class="row">
+    <label>Netlify Token（<a href="https://app.netlify.com/user/applications" target="_blank">点此创建</a>）</label>
+    <input id="ntoken" type="password" placeholder="粘贴 Netlify Personal Access Token">
+  </div>
+</div>
+
+<div id="cloudflare-fields" style="display:none">
+  <div class="row">
+    <label>项目名（部署后地址 项目名.pages.dev）</label>
+    <input id="cproject" placeholder="bookmark-nav">
+  </div>
+  <div class="row">
+    <label>Cloudflare Token（<a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank">点此创建</a>）</label>
+    <input id="ctoken" type="password" placeholder="粘贴 Cloudflare API Token">
   </div>
 </div>
 
@@ -82,12 +118,26 @@ button:disabled{opacity:.55;cursor:default}
 <div id="log"></div>
 <div id="result"></div>
 
-<div class="hint" id="hint-edgeone">
-  Token 只保存在本机浏览器存储中，不会上传到任何第三方。首次部署会自动创建同名项目（直接上传类型）。
-</div>
 <div class="hint" id="hint-github" style="display:none">
-  创建 Token 时权限勾选：Contents（Read and write）+ Pages（Read and write）。
-  首次部署会在仓库创建 docs/index.htm 并自动开启 Pages（发布目录 /docs），固定地址 用户名.github.io/仓库/。
+  Token 权限勾选：Contents（Read and write）+ Pages（Read and write），仓库范围需包含目标仓库。
+  首次部署会在仓库创建 docs/index.htm 并自动开启 Pages（发布目录 /docs）。⚠️ 若提示 403，需先手动到仓库
+  Settings → Pages 开启一次（Deploy from a branch → main + /docs），之后永久自动。
+</div>
+<div class="hint" id="hint-edgeone" style="display:none">
+  Token 只存本机浏览器存储。首次部署会自动创建同名项目（直接上传类型）。
+  中国站未备案默认域名需带鉴权参数访问（插件会给出完整地址）。
+</div>
+<div class="hint" id="hint-vercel" style="display:none">
+  Token 创建后立即生效。首次部署自动创建项目并绑定 项目名.vercel.app 固定域名。
+  ⚠️ *.vercel.app 在中国大陆基本无法访问，适合海外设备访问。
+</div>
+<div class="hint" id="hint-netlify" style="display:none">
+  Token 创建后立即生效。首次部署自动创建站点并绑定 站点名.netlify.app 固定域名。
+  国内访问速度一般，链接稳定。
+</div>
+<div class="hint" id="hint-cloudflare" style="display:none">
+  创建 Token 选「自定义 Token」→ 权限：Account → Cloudflare Pages → Edit，账号资源选你的账号。
+  首次部署自动创建项目并绑定 项目名.pages.dev 固定域名。
 </div>
 
 <script type="module" src="popup.js"></script>

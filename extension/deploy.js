@@ -342,4 +342,164 @@ async function deployToGithub({ token, repo, html, log }) {
   return { url, authUrl: url, gated: false, repo: `${owner}/${repoName}` };
 }
 
-export { deployToGithub };
+
+// ============ Vercel ============
+async function deployToVercel({ token, project, html, log }) {
+  project = project || 'bookmark-nav';
+  log(`创建 Vercel 部署（项目 ${project}）…`);
+  const res = await fetch('https://api.vercel.com/v13/deployments', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: project,
+      files: [{ path: 'index.htm', data: toBase64(html), encoding: 'base64' }],
+      target: 'production',
+      projectSettings: { framework: null },
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`Vercel 部署失败 (${res.status}): ${json?.error?.message || JSON.stringify(json).slice(0, 200)}`);
+  const id = json.id;
+  log(`部署 ID: ${id}，等待构建…`);
+  let alias = [];
+  for (let i = 0; i < 18; i++) {
+    await sleep(5000);
+    const d = await (await fetch(`https://api.vercel.com/v13/deployments/${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })).json();
+    log(`状态: ${d.readyState}`);
+    if (d.readyState === 'ERROR') throw new Error('Vercel 构建失败: ' + (d.errorMessage || ''));
+    if (d.readyState === 'READY') { alias = d.alias || []; break; }
+  }
+  let url = alias.find((a) => a.endsWith('.vercel.app') && !/-[a-z0-9]{6,}\.vercel\.app$/i.test(a)) || alias[0];
+  url = url ? `https://${url.replace(/^https?:\/\//, '')}` : `https://${project}.vercel.app`;
+  log(`部署成功 ✓ ${url}`);
+  return { url, authUrl: url, gated: false, project };
+}
+
+// ============ Netlify ============
+async function deployToNetlify({ token, project, html, log }) {
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  project = project || 'bookmark-nav';
+  log('校验 Netlify Token…');
+  const me = await (await fetch('https://api.netlify.com/api/v1/user', { headers: { Authorization: `Bearer ${token}` } })).json();
+  log(`登录账号: ${me.email || me.full_name || 'OK'}`);
+
+  let site = null;
+  let name = project;
+  for (let i = 0; i < 3; i++) {
+    log(`创建/复用站点 ${name}…`);
+    const r = await fetch('https://api.netlify.com/api/v1/sites', { method: 'POST', headers: H, body: JSON.stringify({ name }) });
+    if (r.ok) { site = await r.json(); break; }
+    const err = await r.json().catch(() => ({}));
+    if (i === 2 || !/name|taken|exists/i.test(JSON.stringify(err))) {
+      throw new Error(`创建 Netlify 站点失败: ${JSON.stringify(err).slice(0, 200)}`);
+    }
+    name = `${project}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+  log(`站点地址: ${site.ssl_url}`);
+
+  const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(html));
+  const sha1 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  log('创建部署…');
+  const dep = await (await fetch(`https://api.netlify.com/api/v1/sites/${site.id}/deploys`, {
+    method: 'POST', headers: H, body: JSON.stringify({ files: { '/index.htm': sha1 } }),
+  })).json();
+  const required = dep.required || [];
+  log(`上传缺失文件（${required.length} 个）…`);
+  for (const f of required) {
+    const rel = f.replace(/^\//, '');
+    await fetch(`https://api.netlify.com/api/v1/deploys/${dep.id}/files/${rel}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+      body: html,
+    });
+  }
+  log('等待构建…');
+  let state = '';
+  for (let i = 0; i < 12; i++) {
+    await sleep(5000);
+    const d = await (await fetch(`https://api.netlify.com/api/v1/deploys/${dep.id}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    state = d.state;
+    log(`状态: ${state}`);
+    if (state === 'ready') break;
+    if (state === 'error') throw new Error('Netlify 构建失败');
+  }
+  if (state !== 'ready') throw new Error('Netlify 构建超时，稍后可到 Netlify 后台查看结果');
+  const url = site.ssl_url || `https://${site.name}.netlify.app`;
+  log(`部署成功 ✓ ${url}`);
+  return { url, authUrl: url, gated: false, project: site.name };
+}
+
+// ============ Cloudflare Pages ============
+async function sha256Hex(str) {
+  const sig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function deployToCloudflare({ token, project, html, log }) {
+  const V4 = 'https://api.cloudflare.com/client/v4';
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const unwrap = async (r, label) => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.success) throw new Error(`Cloudflare 接口错误 [${label}]: ${JSON.stringify(j.errors || j).slice(0, 200)}`);
+    return j.result;
+  };
+  project = project || 'bookmark-nav';
+
+  log('获取 Cloudflare 账号…');
+  const accs = (await unwrap(await fetch(`${V4}/accounts`, { headers: H }), 'accounts')) || [];
+  if (!accs.length) throw new Error('Token 未关联任何 Cloudflare 账号（创建 Token 时需选择账号资源范围）');
+  const accountId = accs[0].id;
+  log(`账号: ${accs[0].name}`);
+
+  let proj = null;
+  try {
+    proj = await unwrap(await fetch(`${V4}/accounts/${accountId}/pages/projects/${project}`, { headers: H }), 'project');
+    log(`项目 ${project} 已存在`);
+  } catch (e) {
+    log(`创建 Pages 项目 ${project}…`);
+    proj = await unwrap(await fetch(`${V4}/accounts/${accountId}/pages/projects`, {
+      method: 'POST', headers: H, body: JSON.stringify({ name: project }),
+    }), 'create project');
+  }
+
+  log('获取上传凭证…');
+  const jwt = (await unwrap(await fetch(`${V4}/accounts/${accountId}/pages/projects/${project}/upload-token`, { headers: H }), 'upload-token')).jwt;
+  const hash = (await sha256Hex(html)).slice(0, 32);
+  const missing = await unwrap(await fetch(`${V4}/pages/assets/check-missing`, {
+    method: 'POST', headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hashes: [hash] }),
+  }), 'check-missing');
+  if (Array.isArray(missing) && missing.includes(hash)) {
+    log('上传 index.htm…');
+    await unwrap(await fetch(`${V4}/pages/assets/upload`, {
+      method: 'POST', headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify([{ key: hash, value: toBase64(html), metadata: { contentType: 'text/html' }, base64: true }]),
+    }), 'assets upload');
+  }
+
+  log('触发部署…');
+  const fd = new FormData();
+  fd.append('manifest', JSON.stringify({ 'index.htm': { hash, size: new TextEncoder().encode(html).length } }));
+  fd.append('branch', 'main');
+  fd.append('commit_message', 'sync: 书签导航页更新');
+  const dep = await unwrap(await fetch(`${V4}/accounts/${accountId}/pages/projects/${project}/deployments`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
+  }), 'create deployment');
+  log(`部署 ID: ${dep.id}，等待构建…`);
+
+  let ok = false;
+  for (let i = 0; i < 18; i++) {
+    await sleep(5000);
+    const d = await unwrap(await fetch(`${V4}/accounts/${accountId}/pages/projects/${project}/deployments/${dep.id}`, { headers: H }), 'deployment');
+    log(`状态: ${d.latest_stage}`);
+    if (d.latest_stage === 'Success') { ok = true; break; }
+    if (d.latest_stage === 'Failure') throw new Error('Cloudflare Pages 构建失败');
+  }
+  if (!ok) throw new Error('Cloudflare 构建超时，稍后可到 Cloudflare 后台查看结果');
+  const url = (proj.domains && proj.domains[0]) ? `https://${proj.domains[0]}` : `https://${project}.pages.dev`;
+  log(`部署成功 ✓ ${url}`);
+  return { url, authUrl: url, gated: false, project };
+}
+export { deployToGithub, deployToVercel, deployToNetlify, deployToCloudflare };

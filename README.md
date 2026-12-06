@@ -7,7 +7,7 @@
 | | 说明 |
 |---|---|
 | `convert.py` | Python 脚本：解析书签导出文件 `bookmarks.html`，生成 `index.htm` |
-| `extension/` | Edge/Chrome 浏览器扩展：直接读浏览器书签，一键部署到 EdgeOne Pages，无需导出文件 |
+| `extension/` | Edge/Chrome 浏览器扩展（已上架 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/nehmhamahinllbinkjgbmnonfhfjncpk)）：直接读浏览器书签，一键部署到 **5 个平台**（GitHub Pages / EdgeOne Pages / Vercel / Netlify / Cloudflare Pages），无需导出文件 |
 
 ## 页面特性
 
