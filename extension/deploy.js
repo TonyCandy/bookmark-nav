@@ -315,6 +315,13 @@ async function deployToGithub({ token, repo, html, log }) {
     } catch (e) { /* 已配置对就忽略 */ }
     pagesUrl = pages.html_url;
   } catch (e) {
+    if (String(e.message).includes('403')) {
+      // 首次创建 Pages 站点需要仓库管理权限，Fine-grained Token 的 Pages 权限不够
+      throw new Error('首次开启 GitHub Pages 需要手动做一次（Token 权限不够管理接口）：'
+        + '打开仓库 Settings → Pages，Source 选 Deploy from a branch，'
+        + '分支选 ' + branch + '、目录选 /docs，点 Save。'
+        + '保存后回到插件再点一次「部署」即可，以后无需再手动操作。');
+    }
     await ghApi('POST', `/repos/${owner}/${repoName}/pages`, {
       source: { branch, path: '/docs' },
     }, token);
