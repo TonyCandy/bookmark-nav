@@ -286,12 +286,22 @@ async function deployToGithub({ token, repo, html, log }) {
     const cur = await ghApi('GET', `/repos/${owner}/${repoName}/contents/docs/index.htm?ref=${branch}`, null, token);
     sha = cur.sha;
   } catch (e) { /* 文件不存在，首次提交 */ }
-  await ghApi('PUT', `/repos/${owner}/${repoName}/contents/docs/index.htm`, {
-    message: `sync: 书签导航页更新 ${new Date().toLocaleString('zh-CN', { hour12: false })}`,
-    content: toBase64(html),
-    branch,
-    ...(sha ? { sha } : {}),
-  }, token);
+  try {
+    await ghApi('PUT', `/repos/${owner}/${repoName}/contents/docs/index.htm`, {
+      message: `sync: 书签导航页更新 ${new Date().toLocaleString('zh-CN', { hour12: false })}`,
+      content: toBase64(html),
+      branch,
+      ...(sha ? { sha } : {}),
+    }, token);
+  } catch (e) {
+    if (String(e.message).includes('403')) {
+      throw new Error('GitHub Token 缺少写权限。修复方法：到 github.com/settings/personal-access-tokens 编辑当前 Token——'
+        + '① Repository access 必须包含 ' + owner + '/' + repoName + '（或选 All repositories）；'
+        + '② Permissions → Contents 设为 Read and write；③ Pages 设为 Read and write。'
+        + 'Fine-grained Token 改完保存即生效，无需重新生成；Classic Token 必须勾选 repo 作用域重新生成。');
+    }
+    throw e;
+  }
 
   // 确认 Pages 已开启，发布源 = 默认分支的 /docs 目录
   log('确认 GitHub Pages 开启（发布目录 /docs）…');
