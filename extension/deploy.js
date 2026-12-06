@@ -218,3 +218,118 @@ async function deployToEdgeOne({ token, projectName, site, html, log }) {
 }
 
 export { deployToEdgeOne };
+
+// ============ GitHub Pages 部署目标 ============
+// 流程：校验 Token -> 确认仓库 -> 确保 gh-pages 分支 -> 提交 index.htm -> 开启/确认 Pages -> 轮询构建
+const GH_API = 'https://api.github.com';
+
+async function ghApi(method, path, body, token) {
+  const res = await fetch(`${GH_API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch (e) { /* 非 JSON 响应 */ }
+  if (!res.ok) {
+    const msg = json?.message || text.slice(0, 200);
+    throw new Error(`GitHub 接口错误 ${res.status}（${path}）: ${msg}`);
+  }
+  return json;
+}
+
+function toBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+async function deployToGithub({ token, repo, html, log }) {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    throw new Error(`仓库名格式应为 用户名/仓库（如 ${repo}）`);
+  }
+  log('校验 GitHub Token…');
+  const me = await ghApi('GET', '/user', null, token);
+  const owner = me.login;
+  log(`登录账号: ${owner}`);
+
+  log(`确认仓库 ${repo} 存在…`);
+  const [ownerName, repoName] = repo.split('/');
+  let repoInfo;
+  try {
+    repoInfo = await ghApi('GET', `/repos/${owner}/${repoName}`, null, token);
+  } catch (e) {
+    if (owner !== ownerName) throw new Error(`仓库 ${repo} 不存在（Token 属于 ${owner}，无法在 ${ownerName} 名下自动创建，请先手动建仓库或改用自己名下的仓库名）`);
+    log('仓库不存在，尝试自动创建…');
+    try {
+      await ghApi('POST', '/user/repos', { name: repoName, private: false, auto_init: false, description: '书签导航页（由 书签导航生成部署 扩展自动维护）' }, token);
+    } catch (e2) {
+      throw new Error(`自动创建仓库失败（Token 可能缺少 Administration 权限）。请到 github.com/new 手动建一个名为 ${repoName} 的仓库后重试。`);
+    }
+    repoInfo = await ghApi('GET', `/repos/${owner}/${repoName}`, null, token);
+  }
+
+  // 确保 gh-pages 分支存在（从默认分支拉出来）
+  const ghBranch = 'gh-pages';
+  let ref;
+  try {
+    ref = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${ghBranch}`, null, token);
+  } catch (e) {
+    const mainRef = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${repoInfo.default_branch || 'main'}`, null, token);
+    log('创建 gh-pages 分支…');
+    await ghApi('POST', `/repos/${owner}/${repoName}/git/refs`, {
+      ref: `refs/heads/${ghBranch}`, sha: mainRef.object.sha,
+    }, token);
+    ref = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${ghBranch}`, null, token);
+  }
+
+  // 提交 index.htm（存在则更新，需要带 sha）
+  log('提交 index.htm 到 gh-pages 分支…');
+  let sha = null;
+  try {
+    const cur = await ghApi('GET', `/repos/${owner}/${repoName}/contents/index.htm?ref=${ghBranch}`, null, token);
+    sha = cur.sha;
+  } catch (e) { /* 文件不存在，首次提交 */ }
+  await ghApi('PUT', `/repos/${owner}/${repoName}/contents/index.htm`, {
+    message: `sync: 书签导航页更新 ${new Date().toLocaleString('zh-CN', { hour12: false })}`,
+    content: toBase64(html),
+    branch: ghBranch,
+    ...(sha ? { sha } : {}),
+  }, token);
+
+  // 确认 Pages 已开启（源 = gh-pages 分支根目录）
+  log('确认 GitHub Pages 开启…');
+  let pagesUrl;
+  try {
+    const pages = await ghApi('GET', `/repos/${owner}/${repoName}/pages`, null, token);
+    pagesUrl = pages.html_url;
+  } catch (e) {
+    await ghApi('POST', `/repos/${owner}/${repoName}/pages`, {
+      source: { branch: ghBranch, path: '/' },
+    }, token);
+    pagesUrl = `https://${owner}.github.io/${repoName}/`;
+  }
+
+  // 轮询构建状态（最多约 1 分钟）
+  const url = `https://${owner}.github.io/${repoName}/`;
+  for (let i = 0; i < 6; i++) {
+    await sleep(10000);
+    try {
+      const build = await ghApi('GET', `/repos/${owner}/${repoName}/pages/builds/latest`, null, token);
+      log(`Pages 构建: ${build.status}`);
+      if (build.status === 'built') break;
+    } catch (e) { /* Pages 刚开启时可能还查不到，忽略 */ }
+  }
+  log(`部署成功 ✓ ${url}（若打开是旧版，等 1 分钟刷新）`);
+  return { url, authUrl: url, gated: false, repo: `${owner}/${repoName}` };
+}
+
+export { deployToGithub };
