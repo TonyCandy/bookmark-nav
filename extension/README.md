@@ -44,4 +44,6 @@
 3. 权限勾选：**Contents → Read and write**、**Pages → Read and write**
 4. 生成的 Token 粘贴进插件，仓库名填 `用户名/仓库`，点「部署」
 
-流程：校验 Token → 确认仓库（不存在时自动创建）→ 自动创建 gh-pages 分支 → 提交 index.htm → 自动开启 Pages → 等构建完成。之后每次部署覆盖更新，地址永远不变。
+流程：校验 Token → 确认仓库（不存在时自动创建）→ 提交 `docs/index.htm` 到默认分支 → 自动开启 Pages（发布目录 /docs）→ 等构建完成。之后每次部署覆盖更新，地址永远不变。
+
+> 无需 gh-pages 分支，也无需仓库管理权限——只需 Contents 和 Pages 两种读写权限。

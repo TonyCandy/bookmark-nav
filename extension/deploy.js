@@ -220,7 +220,8 @@ async function deployToEdgeOne({ token, projectName, site, html, log }) {
 export { deployToEdgeOne };
 
 // ============ GitHub Pages 部署目标 ============
-// 流程：校验 Token -> 确认仓库 -> 确保 gh-pages 分支 -> 提交 index.htm -> 开启/确认 Pages -> 轮询构建
+// 流程：校验 Token -> 确认仓库 -> 提交 docs/index.htm 到默认分支 -> 开启/校正 Pages（发布目录 /docs）-> 轮询构建
+// 不创建 gh-pages 分支（那需要额外管理权限），只需 Contents + Pages 两种权限
 const GH_API = 'https://api.github.com';
 
 async function ghApi(method, path, body, token) {
@@ -277,43 +278,35 @@ async function deployToGithub({ token, repo, html, log }) {
     repoInfo = await ghApi('GET', `/repos/${owner}/${repoName}`, null, token);
   }
 
-  // 确保 gh-pages 分支存在（从默认分支拉出来）
-  const ghBranch = 'gh-pages';
-  let ref;
-  try {
-    ref = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${ghBranch}`, null, token);
-  } catch (e) {
-    const mainRef = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${repoInfo.default_branch || 'main'}`, null, token);
-    log('创建 gh-pages 分支…');
-    await ghApi('POST', `/repos/${owner}/${repoName}/git/refs`, {
-      ref: `refs/heads/${ghBranch}`, sha: mainRef.object.sha,
-    }, token);
-    ref = await ghApi('GET', `/repos/${owner}/${repoName}/git/ref/heads/${ghBranch}`, null, token);
-  }
-
-  // 提交 index.htm（存在则更新，需要带 sha）
-  log('提交 index.htm 到 gh-pages 分支…');
+  // 提交 docs/index.htm 到默认分支（Pages 发布目录设为 /docs，无需建分支的额外权限）
+  const branch = repoInfo.default_branch || 'main';
+  log(`提交 docs/index.htm 到 ${branch} 分支…`);
   let sha = null;
   try {
-    const cur = await ghApi('GET', `/repos/${owner}/${repoName}/contents/index.htm?ref=${ghBranch}`, null, token);
+    const cur = await ghApi('GET', `/repos/${owner}/${repoName}/contents/docs/index.htm?ref=${branch}`, null, token);
     sha = cur.sha;
   } catch (e) { /* 文件不存在，首次提交 */ }
-  await ghApi('PUT', `/repos/${owner}/${repoName}/contents/index.htm`, {
+  await ghApi('PUT', `/repos/${owner}/${repoName}/contents/docs/index.htm`, {
     message: `sync: 书签导航页更新 ${new Date().toLocaleString('zh-CN', { hour12: false })}`,
     content: toBase64(html),
-    branch: ghBranch,
+    branch,
     ...(sha ? { sha } : {}),
   }, token);
 
-  // 确认 Pages 已开启（源 = gh-pages 分支根目录）
-  log('确认 GitHub Pages 开启…');
+  // 确认 Pages 已开启，发布源 = 默认分支的 /docs 目录
+  log('确认 GitHub Pages 开启（发布目录 /docs）…');
   let pagesUrl;
   try {
     const pages = await ghApi('GET', `/repos/${owner}/${repoName}/pages`, null, token);
+    try {
+      await ghApi('PATCH', `/repos/${owner}/${repoName}/pages`, {
+        source: { branch, path: '/docs' },
+      }, token);
+    } catch (e) { /* 已配置对就忽略 */ }
     pagesUrl = pages.html_url;
   } catch (e) {
     await ghApi('POST', `/repos/${owner}/${repoName}/pages`, {
-      source: { branch: ghBranch, path: '/' },
+      source: { branch, path: '/docs' },
     }, token);
     pagesUrl = `https://${owner}.github.io/${repoName}/`;
   }
