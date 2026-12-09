@@ -1,5 +1,6 @@
-// deploy.js —— EdgeOne Pages 全自动部署（复刻官方 edgeone-pages-mcp 的 API 流程）
-// 流程：API Token 鉴权 -> 查项目（无则创建）-> COS 临时凭证 -> 上传 index.htm -> 触发部署 -> 轮询结果
+// deploy.js —— 多平台一键部署（EdgeOne Pages / GitHub Pages / Vercel / Netlify / Cloudflare Pages）
+// EdgeOne 流程：API Token 鉴权 -> 查项目（无则创建）-> COS 临时凭证 -> 上传 index.htm -> 触发部署 -> 轮询结果
+// 其余平台：各平台 REST API 鉴权 -> 上传 index.htm -> 触发部署 -> 轮询结果
 
 const API_CN = 'https://pages-api.cloud.tencent.com/v1'; // 中国站
 const API_GLOBAL = 'https://pages-api.edgeone.ai/v1';    // 国际站

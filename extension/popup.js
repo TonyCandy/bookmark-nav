@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 let DATA = null;
 let HTML = null;
 
-// 每个目标的配置字段（id 前缀 -> storage 键，含默认值）
+// 每个目标的配置字段（元素 id -> storage 键，含默认值）
 const TARGETS = {
   github: { fields: { ghtoken: { key: 'ghtoken', def: '' }, ghrepo: { key: 'ghrepo', def: 'TonyCandy/bookmark-nav' } } },
   edgeone: { fields: { token: { key: 'token', def: '' }, project: { key: 'project', def: 'bookmarks-nav' }, site: { key: 'site', def: 'china' } } },
@@ -27,6 +27,31 @@ function showErr(msg) {
 }
 function hideErr() { $('err').style.display = 'none'; }
 
+// 只信任 http(s) 地址，避免把 API / 存储里的字符串当作 HTML 插进弹窗
+function httpUrl(u) {
+  try {
+    const x = new URL(u);
+    return (x.protocol === 'https:' || x.protocol === 'http:') ? x.href : null;
+  } catch (e) {
+    return null;
+  }
+}
+function setResult(url, prefix, extraNode) {
+  const box = $('result');
+  const safe = httpUrl(url);
+  box.replaceChildren();
+  if (!safe) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  box.append(prefix);
+  const a = document.createElement('a');
+  a.href = safe;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = safe;
+  box.append(a);
+  if (extraNode) box.append(extraNode);
+}
+
 async function generate() {
   const roots = await chrome.bookmarks.getTree();
   DATA = buildDataFromTree(roots);
@@ -41,21 +66,16 @@ async function generate() {
   const cfg = await chrome.storage.local.get(['target', 'lastUrl']);
   $('target').value = cfg.target || 'github'; // 默认 GitHub Pages
   toggleFields();
-  // 加载所有目标的配置
   const allKeys = Object.values(TARGETS).flatMap((t) => Object.values(t.fields).map((f) => f.key));
   const vals = await chrome.storage.local.get(allKeys);
   for (const t of Object.values(TARGETS)) {
     for (const [id, f] of Object.entries(t.fields)) {
       const el = $(id);
-      if (el.tagName === 'SELECT') el.value = vals[f.key] || f.def;
-      else el.value = vals[f.key] || f.def;
+      el.value = vals[f.key] || f.def;
       el.addEventListener('change', (e) => chrome.storage.local.set({ [f.key]: e.target.value.trim() }));
     }
   }
-  if (cfg.lastUrl) {
-    $('result').style.display = 'block';
-    $('result').innerHTML = `上次部署：<a href="${cfg.lastUrl}" target="_blank">${cfg.lastUrl}</a>`;
-  }
+  if (cfg.lastUrl) setResult(cfg.lastUrl, '上次部署：');
   try { await generate(); } catch (e) { $('info').textContent = '读取书签失败: ' + e.message; }
 })();
 
@@ -63,8 +83,8 @@ async function generate() {
 function toggleFields() {
   const t = $('target').value;
   for (const name of Object.keys(TARGETS)) {
-    $(name + '-fields').style.display = name === t ? 'block' : 'none';
-    $('hint-' + name).style.display = name === t ? 'block' : 'none';
+    const box = $(name + '-fields');
+    if (box) box.style.display = name === t ? 'block' : 'none';
   }
 }
 $('target').addEventListener('change', (e) => {
@@ -72,9 +92,32 @@ $('target').addEventListener('change', (e) => {
   toggleFields();
 });
 
-// ---------- 保存 index.htm 到本地 ----------
-// Edge 对 downloads API 的子目录建议文件名支持不稳（会退化成"下载.htm"），
-// 所以优先用系统另存为对话框（File System Access API），默认名 index.htm
+// ---------- 生成 index.htm 的两种本地保存方式 ----------
+function toDataUrl(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return 'data:text/html;charset=utf-8;base64,' + btoa(bin);
+}
+
+// 存到下载文件夹（平铺文件名 index.htm——Edge 对带子目录的建议名会强制改名）
+async function saveToDownloads() {
+  const id = await chrome.downloads.download({
+    url: toDataUrl(HTML), filename: 'index.htm', saveAs: false, conflictAction: 'overwrite',
+  });
+  // 轮询等下载完成，拿到真实本地路径
+  for (let i = 0; i < 20; i++) {
+    const [item] = await chrome.downloads.search({ id });
+    if (item && item.state === 'complete') return item.filename;
+    if (item && item.state === 'interrupted') throw new Error('下载被中断: ' + (item.error || ''));
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('等待下载完成超时');
+}
+
+// 另存为对话框（用户选位置）
 async function saveViaPicker() {
   const handle = await window.showSaveFilePicker({
     suggestedName: 'index.htm',
@@ -85,18 +128,8 @@ async function saveViaPicker() {
   await writable.close();
   return handle.name;
 }
-async function saveViaDownloads() {
-  const bytes = new TextEncoder().encode(HTML);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  }
-  const dataUrl = 'data:text/html;charset=utf-8;base64,' + btoa(bin);
-  await chrome.downloads.download({
-    url: dataUrl, filename: '书签导航/index.htm', saveAs: false, conflictAction: 'overwrite',
-  });
-  return '下载\\书签导航\\index.htm';
-}
+
+// ---------- 「保存」按钮 ----------
 $('save').addEventListener('click', async () => {
   hideErr();
   try {
@@ -106,7 +139,7 @@ $('save').addEventListener('click', async () => {
   } catch (e) {
     if (e && e.name === 'AbortError') return; // 用户取消对话框
     try {
-      const where = await saveViaDownloads();
+      const where = await saveToDownloads();
       log('index.htm 已保存: ' + where);
     } catch (e2) {
       showErr('保存失败: ' + (e2.message || e2));
@@ -114,12 +147,17 @@ $('save').addEventListener('click', async () => {
   }
 });
 
-// ---------- 本地预览 ----------
+// ---------- 「本地预览」：storage + preview.html（沙箱内 document.write） ----------
 $('preview').addEventListener('click', async () => {
   hideErr();
-  if (!HTML) await generate();
-  await chrome.storage.local.set({ previewHtml: HTML });
-  chrome.tabs.create({ url: 'viewer.html' });
+  try {
+    if (!HTML) await generate();
+    await chrome.storage.local.set({ previewHtml: HTML });
+    chrome.tabs.create({ url: chrome.runtime.getURL('preview.html') });
+    log('已打开预览页');
+  } catch (e) {
+    showErr('预览失败: ' + (e.message || e));
+  }
 });
 
 // ---------- 一键部署 ----------
@@ -131,7 +169,7 @@ $('deploy').addEventListener('click', async () => {
   try {
     if (!HTML) await generate();
     let url = '';
-    let note = '';
+    let noteNode = null;
 
     if (target === 'github') {
       const ghtoken = $('ghtoken').value.trim();
@@ -148,8 +186,17 @@ $('deploy').addEventListener('click', async () => {
       const r = await deployToEdgeOne({ token, projectName: project, site, html: HTML, log });
       url = r.url;
       if (r.gated) {
-        note = `<br>↑ 立即可用的带鉴权地址（有效期有限）。裸域名 <a href="${r.domainUrl}" target="_blank">${r.domainUrl}</a>`
-          + ` 因未备案会 401，长期裸域名访问需绑定已备案域名。`;
+        const bare = httpUrl(r.domainUrl);
+        if (bare) {
+          noteNode = document.createElement('div');
+          noteNode.append(document.createTextNode('↑ 立即可用的带鉴权地址（有效期有限）。裸域名 '));
+          const a = document.createElement('a');
+          a.href = bare;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = bare;
+          noteNode.append(a, document.createTextNode(' 因未备案会 401，长期裸域名访问需绑定已备案域名。'));
+        }
       }
     } else if (target === 'vercel') {
       const vtoken = $('vtoken').value.trim();
@@ -171,9 +218,8 @@ $('deploy').addEventListener('click', async () => {
       url = r.url;
     }
 
-    chrome.storage.local.set({ lastUrl: url });
-    $('result').style.display = 'block';
-    $('result').innerHTML = `部署成功：<a href="${url}" target="_blank">${url}</a>` + note;
+    await chrome.storage.local.set({ lastUrl: url });
+    setResult(url, '部署成功：', noteNode);
     log('🎉 全部完成');
   } catch (e) {
     log('部署失败 ✗');

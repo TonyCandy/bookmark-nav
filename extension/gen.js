@@ -84,7 +84,7 @@ function pageScript(DATA) {
         + '<span class="nm">' + esc(b.n) + '</span></a>';
     }).join('');
   }
-  function renderGroup(node, path) {
+  function renderGroup(node) {
     let html = '';
     const dirs = node.c.filter((x) => x.t === 'f');
     const links = node.c.filter((x) => x.t === 'b');
@@ -92,7 +92,7 @@ function pageScript(DATA) {
     for (const d of dirs) {
       html += '<div class="sec"><div class="sec-h"><h2>' + esc(d.n)
         + '</h2><span class="ct">' + d.count + ' 个</span></div>'
-        + renderGroup(d, path.concat(d.n)) + '</div>';
+        + renderGroup(d) + '</div>';
     }
     return html;
   }
@@ -107,7 +107,7 @@ function pageScript(DATA) {
     const c = document.getElementById('content');
     if (cur < 0) { c.innerHTML = '<div class="empty">没有书签</div>'; return; }
     const g = DATA[cur];
-    c.innerHTML = renderGroup(g, [g.n]) || '<div class="empty">此目录为空</div>';
+    c.innerHTML = renderGroup(g) || '<div class="empty">此目录为空</div>';
   }
   document.getElementById('search').addEventListener('input', function () {
     const q = this.value.trim().toLowerCase(), c = document.getElementById('content');
@@ -119,7 +119,7 @@ function pageScript(DATA) {
           if (ch.n.toLowerCase().includes(q) || ch.u.toLowerCase().includes(q)) hits.push({ b: ch, p: path });
         } else walk(ch, path.concat(ch.n));
       }
-    })({ c: DATA }, {});
+    })({ c: DATA }, []);
     c.innerHTML = hits.length ? '<div class="sec"><div class="grid">'
       + hits.map((h) => '<div><a class="card" href="' + esc(h.b.u) + '" target="_blank" rel="noopener">'
         + '<span class="nm">' + esc(h.b.n) + '</span></a><div class="path">' + esc(h.p.join(' / '))

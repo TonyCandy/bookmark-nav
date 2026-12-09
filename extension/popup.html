@@ -109,7 +109,7 @@ button:disabled{opacity:.55;cursor:default}
 </div>
 
 <div class="btns">
-  <button id="save">保存 index.htm</button>
+  <button id="save">保存</button>
   <button id="preview">本地预览</button>
   <button id="deploy">部署</button>
 </div>
@@ -118,26 +118,9 @@ button:disabled{opacity:.55;cursor:default}
 <div id="log"></div>
 <div id="result"></div>
 
-<div class="hint" id="hint-github" style="display:none">
-  Token 权限勾选：Contents（Read and write）+ Pages（Read and write），仓库范围需包含目标仓库。
-  首次部署会在仓库创建 docs/index.htm 并自动开启 Pages（发布目录 /docs）。⚠️ 若提示 403，需先手动到仓库
-  Settings → Pages 开启一次（Deploy from a branch → main + /docs），之后永久自动。
-</div>
-<div class="hint" id="hint-edgeone" style="display:none">
-  Token 只存本机浏览器存储。首次部署会自动创建同名项目（直接上传类型）。
-  中国站未备案默认域名需带鉴权参数访问（插件会给出完整地址）。
-</div>
-<div class="hint" id="hint-vercel" style="display:none">
-  Token 创建后立即生效。首次部署自动创建项目并绑定 项目名.vercel.app 固定域名。
-  ⚠️ *.vercel.app 在中国大陆基本无法访问，适合海外设备访问。
-</div>
-<div class="hint" id="hint-netlify" style="display:none">
-  Token 创建后立即生效。首次部署自动创建站点并绑定 站点名.netlify.app 固定域名。
-  国内访问速度一般，链接稳定。
-</div>
-<div class="hint" id="hint-cloudflare" style="display:none">
-  创建 Token 选「自定义 Token」→ 权限：Account → Cloudflare Pages → Edit，账号资源选你的账号。
-  首次部署自动创建项目并绑定 项目名.pages.dev 固定域名。
+<div class="hint">
+  「本地预览」= 在新标签页的沙箱中渲染生成的页面，效果与线上一致，部署前可先看。
+  「保存」= 弹出另存为对话框自选位置和文件名。
 </div>
 
 <script type="module" src="popup.js"></script>

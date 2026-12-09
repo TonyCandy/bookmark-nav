@@ -12,7 +12,7 @@
   5. 支持搜索、深色模式、响应式
 
 用法：
-    python convert.py [bookmarks.html] [-o index.html]
+    python convert.py [bookmarks.html] [-o index.htm]
 """
 import argparse
 import html
@@ -95,12 +95,6 @@ def pick_groups(root):
     return groups
 
 
-def count_links(node):
-    if node.get('t') == 'b':
-        return 1
-    return sum(count_links(c) for c in node.get('c', []))
-
-
 def set_counts(node):
     """递归给每个文件夹节点写入 count，前端显示数量用。"""
     if node.get('t') == 'f':
@@ -154,7 +148,6 @@ a{color:inherit;text-decoration:none}
 .sec-h{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
 .sec-h h2{font-size:16px;font-weight:700}
 .sec-h .ct{font-size:12px;color:var(--sub)}
-.sec-h h3{font-size:13px;color:var(--sub);font-weight:600;margin-top:6px}
 .sec .sec .sec-h h2{font-size:13px;color:var(--sub)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .card{display:flex;align-items:center;gap:9px;padding:9px 11px;background:var(--card);
@@ -212,21 +205,20 @@ function renderNav(){
     +'<span>'+esc(g.n)+'</span><span class="ct">'+g.count+'</span></div>').join('');
 }
 /* 递归渲染：二级目录为区块，更深层的折叠为小标题组 */
-function renderGroup(node,path){
+function renderGroup(node){
   let html='';
   const dirs=node.c.filter(x=>x.t==='f');
   const links=node.c.filter(x=>x.t==='b');
   if(links.length)
-    html+='<div class="sec"><div class="grid">'+cards(links,path)+'</div></div>';
+    html+='<div class="sec"><div class="grid">'+cards(links)+'</div></div>';
   for(const d of dirs){
-    const p=path.concat(d.n);
     html+='<div class="sec"><div class="sec-h"><h2>'+esc(d.n)
       +'</h2><span class="ct">'+d.count+' 个</span></div>'
-      +renderGroup(d,p)+'</div>';
+      +renderGroup(d)+'</div>';
   }
   return html;
 }
-function cards(list,path){
+function cards(list){
   return list.map(b=>{
     let dom='';try{dom=new URL(b.u).hostname}catch(e){}
     const col=hash(dom);
@@ -244,7 +236,7 @@ function render(){
   const c=document.getElementById('content');
   if(cur<0){c.innerHTML='<div class="empty">没有书签</div>';return}
   const g=DATA[cur];
-  c.innerHTML=renderGroup(g,[g.n])||'<div class="empty">此目录为空</div>';
+  c.innerHTML=renderGroup(g)||'<div class="empty">此目录为空</div>';
 }
 /* 搜索 */
 document.getElementById('search').addEventListener('input',function(){
@@ -258,7 +250,7 @@ document.getElementById('search').addEventListener('input',function(){
           hits.push({b:ch,p:path});
       }else walk(ch,path.concat(ch.n));
     }
-  })({c:DATA},{});
+  })({c:DATA},[]);
   c.innerHTML=hits.length?'<div class="sec"><div class="grid">'
     +hits.map(h=>'<div><a class="card" href="'+esc(h.b.u)+'" target="_blank" rel="noopener">'
       +'<span class="nm">'+esc(h.b.n)+'</span></a><div class="path">'+esc(h.p.join(' / '))
@@ -274,9 +266,9 @@ document.getElementById('nav').addEventListener('click',e=>{
 /* 深浅色 */
 const tBtn=document.getElementById('theme');
 const setTheme=d=>{document.documentElement.classList.toggle('dark',d);
-  tBtn.textContent=d?'☀️':'🌙';localStorage.setItem('bm-dark',d?'1':'0')};
+  tBtn.textContent=d?'☀️':'🌙';try{localStorage.setItem('bm-dark',d?'1':'0')}catch(e){}};
 tBtn.onclick=()=>setTheme(!document.documentElement.classList.contains('dark'));
-setTheme(localStorage.getItem('bm-dark')==='1');
+try{setTheme(localStorage.getItem('bm-dark')==='1')}catch(e){setTheme(false)};
 renderNav();render();
 </script>
 </body>
