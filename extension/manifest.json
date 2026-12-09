@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "书签导航生成部署",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "读取浏览器书签生成轻量导航页（二级目录直达），一键部署到 GitHub Pages / EdgeOne Pages / Vercel / Netlify / Cloudflare Pages",
   "permissions": [
     "bookmarks",
@@ -35,7 +35,7 @@
     "128": "icons/icon128.png"
   },
   "content_security_policy": {
-    "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; default-src 'self' https: data:; style-src 'self' 'unsafe-inline'"
+    "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; default-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' blob:"
   },
   "sandbox": {
     "pages": [
