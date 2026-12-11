@@ -219,4 +219,101 @@ function renderHtml(data) {
 </html>`;
 }
 
-export { buildDataFromTree, renderHtml };
+// ---------- 可选访问密码：整页加密（思路同 staticrypt：密码只是解密钥匙，无密码拿到的只是密文） ----------
+const PBKDF2_ITERATIONS = 150000;
+
+function bytesToB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+async function deriveKey(password, salt, usage) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  );
+}
+
+// 整页 AES-256-GCM 加密，输出自包含的加密 HTML（访问页只有密码框 + 确定 + 错误提示）
+async function encryptHtml(html, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(password, salt, 'encrypt');
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(html)));
+  const packed = new Uint8Array(28 + ct.length);
+  packed.set(salt, 0);
+  packed.set(iv, 16);
+  packed.set(ct, 28);
+  return renderLockedPage(bytesToB64(packed));
+}
+
+// 解密脚本（经 toString() 内嵌进加密页，必须自包含：不能引用外层任何变量）
+function unlockScript(payload) {
+  const err = document.getElementById('err');
+  const showErr = (msg) => { err.textContent = msg; err.style.display = 'block'; };
+  async function unlock(pw) {
+    const bin = atob(payload);
+    const raw = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+    const salt = raw.slice(0, 16);
+    const iv = raw.slice(16, 28);
+    const ct = raw.slice(28);
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: salt, iterations: 150000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
+    document.open();
+    document.write(new TextDecoder().decode(plain));
+    document.close();
+  }
+  const run = () => {
+    err.style.display = 'none';
+    if (!window.crypto || !crypto.subtle) {
+      showErr('当前环境不支持解密，请通过 https 或本地文件打开');
+      return;
+    }
+    const pw = document.getElementById('pw').value;
+    if (!pw) { showErr('请输入密码'); return; }
+    unlock(pw).catch(() => showErr('密码错误'));
+  };
+  document.getElementById('go').addEventListener('click', run);
+  document.getElementById('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  document.getElementById('pw').focus();
+}
+
+function renderLockedPage(payloadB64) {
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>书签导航</title>
+<style>
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#f4f5f7}
+.box{background:#fff;border:1px solid #e6e8eb;border-radius:8px;padding:22px;width:240px}
+#pw{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #e6e8eb;border-radius:7px;font-size:14px;outline:none}
+#pw:focus{border-color:#4f6ef7}
+#go{width:100%;margin-top:10px;padding:9px 0;border:none;border-radius:7px;background:#4f6ef7;color:#fff;font-size:14px;cursor:pointer}
+#err{color:#c0392b;font-size:12px;margin-top:8px;display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <input id="pw" type="password" placeholder="请输入访问密码" autocomplete="off">
+  <button id="go">确定</button>
+  <div id="err"></div>
+</div>
+<script>(${unlockScript.toString()})("${payloadB64}");<\/script>
+</body>
+</html>`;
+}
+
+export { buildDataFromTree, renderHtml, encryptHtml };

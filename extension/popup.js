@@ -1,4 +1,4 @@
-import { buildDataFromTree, renderHtml } from './gen.js';
+import { buildDataFromTree, renderHtml, encryptHtml } from './gen.js';
 import { deployToEdgeOne, deployToGithub, deployToVercel, deployToNetlify, deployToCloudflare } from './deploy.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,6 +59,21 @@ async function generate() {
   $('info').textContent = `已读取书签：${DATA.length} 个一级目录，共 ${total} 个书签`;
   HTML = renderHtml(DATA);
   return HTML;
+}
+
+// ---------- 生成最终输出：可选访问密码（保存/预览/部署三个按钮共用） ----------
+// 每次都重新生成，保证加密状态跟随当前密码框；密码只读不存储
+async function buildOutput() {
+  const plain = await generate();
+  const pw = $('pw').value;
+  if (!pw) return plain;
+  if (pw.length < 4) {
+    showErr('访问密码至少 4 位');
+    return null;
+  }
+  const locked = await encryptHtml(plain, pw);
+  $('info').textContent += ' · 已加密（访问需输密码）';
+  return locked;
 }
 
 // ---------- 启动 ----------
@@ -133,7 +148,8 @@ async function saveViaPicker() {
 $('save').addEventListener('click', async () => {
   hideErr();
   try {
-    if (!HTML) await generate();
+    HTML = await buildOutput();
+    if (!HTML) return;
     const where = await saveViaPicker();
     log('index.htm 已保存: ' + where);
   } catch (e) {
@@ -151,7 +167,8 @@ $('save').addEventListener('click', async () => {
 $('preview').addEventListener('click', async () => {
   hideErr();
   try {
-    if (!HTML) await generate();
+    HTML = await buildOutput();
+    if (!HTML) return;
     await chrome.storage.local.set({ previewHtml: HTML });
     chrome.tabs.create({ url: chrome.runtime.getURL('preview.html') });
     log('已打开预览页');
@@ -167,7 +184,8 @@ $('deploy').addEventListener('click', async () => {
   $('deploy').disabled = true;
   $('log').textContent = '';
   try {
-    if (!HTML) await generate();
+    HTML = await buildOutput();
+    if (!HTML) return;
     let url = '';
     let noteNode = null;
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "书签导航生成部署",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "读取浏览器书签生成轻量导航页（二级目录直达），一键部署到 GitHub Pages / EdgeOne Pages / Vercel / Netlify / Cloudflare Pages",
   "permissions": [
     "bookmarks",

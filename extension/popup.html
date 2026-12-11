@@ -108,6 +108,11 @@ button:disabled{opacity:.55;cursor:default}
   </div>
 </div>
 
+<div class="row">
+  <label>访问密码（可选）</label>
+  <input id="pw" type="password" placeholder="留空不加密；设置后保存/预览/部署的页面均需输密码访问">
+</div>
+
 <div class="btns">
   <button id="save">保存</button>
   <button id="preview">本地预览</button>
@@ -121,6 +126,7 @@ button:disabled{opacity:.55;cursor:default}
 <div class="hint">
   「本地预览」= 在新标签页的沙箱中渲染生成的页面，效果与线上一致，部署前可先看。
   「保存」= 弹出另存为对话框自选位置和文件名。
+  「访问密码」= 给页面整页加密（AES-256），密码只在弹窗内存中、不写入存储，每次打开弹窗需重新填写。
 </div>
 
 <script type="module" src="popup.js"></script>
